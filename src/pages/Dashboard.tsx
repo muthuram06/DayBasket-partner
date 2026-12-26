@@ -19,11 +19,19 @@ import { AxiosError } from "axios";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
 
+interface PartnerEarningsSummary {
+  currentRate: number;
+  totalEarned: number;
+  totalPaid: number;
+  pendingBalance: number;
+}
+
 interface DashboardStats {
   totalAssigned: number;
   pendingDeliveries: number;
   completedDeliveries: number;
   readyForPickup: number;
+  earnings?: PartnerEarningsSummary;
   recentOrders?: PartnerOrder[];
 }
 
@@ -316,6 +324,75 @@ export default function Dashboard() {
             );
           })}
         </div>
+
+                {/* Earnings Overview */}
+        <section className="mt-10">
+          <div className="mb-5">
+            <p className="text-sm font-bold tracking-wide text-green-700">
+              FINANCIAL OVERVIEW
+            </p>
+
+            <h3 className="mt-2 text-xl font-bold text-gray-900">
+              My Earnings
+            </h3>
+
+            <p className="mt-1 text-sm text-gray-500">
+              Track your delivery earnings and payments received.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              {
+                label: "Total Earned",
+                value: stats.earnings?.totalEarned ?? 0,
+                description: "From completed deliveries",
+                color: "bg-green-50 text-green-700",
+              },
+              {
+                label: "Total Paid",
+                value: stats.earnings?.totalPaid ?? 0,
+                description: "Payments received",
+                color: "bg-blue-50 text-blue-700",
+              },
+              {
+                label: "Pending Balance",
+                value: stats.earnings?.pendingBalance ?? 0,
+                description: "Awaiting payment",
+                color: "bg-orange-50 text-orange-700",
+              },
+              {
+                label: "Rate Per Delivery",
+                value: stats.earnings?.currentRate ?? 40,
+                description: "Current earning rate",
+                color: "bg-purple-50 text-purple-700",
+              },
+            ].map((card) => (
+              <div
+                key={card.label}
+                className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium text-gray-500">
+                    {card.label}
+                  </p>
+
+                  <div className={`rounded-xl p-3 ${card.color}`}>
+                    <IndianRupee size={21} />
+                  </div>
+                </div>
+
+                <p className="mt-5 text-2xl font-bold text-gray-900">
+                  {loading ? "—" : formatAmount(card.value)}
+                </p>
+
+                <p className="mt-2 text-xs text-gray-500">
+                  {card.description}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
 
         {/* Orders */}
         <div className="mt-10">

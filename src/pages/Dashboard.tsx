@@ -14,6 +14,10 @@ import {
   AlertCircle,
   LoaderCircle,
   ClipboardList,
+  Wallet,
+  CreditCard,
+  TrendingUp,
+  History,
 } from "lucide-react";
 import { AxiosError } from "axios";
 import { useAuth } from "../context/AuthContext";
@@ -24,6 +28,30 @@ interface PartnerEarningsSummary {
   totalEarned: number;
   totalPaid: number;
   pendingBalance: number;
+}
+
+interface EarningRecord {
+  earningId: number;
+  orderId: number;
+  orderNumber: string;
+  earningRate: number;
+  earningAmount: number;
+  earnedAt: string;
+}
+
+interface PaymentRecord {
+  paymentId: number;
+  amount: number;
+  paymentMethod: string;
+  referenceNumber?: string;
+  notes?: string;
+  paidAt: string;
+}
+
+interface EarningsResponse {
+  summary: PartnerEarningsSummary;
+  earningsHistory: EarningRecord[];
+  paymentHistory: PaymentRecord[];
 }
 
 interface DashboardStats {
@@ -70,6 +98,17 @@ const emptyStats: DashboardStats = {
   readyForPickup: 0,
 };
 
+const emptyEarnings: EarningsResponse = {
+  summary: {
+    currentRate: 40,
+    totalEarned: 0,
+    totalPaid: 0,
+    pendingBalance: 0,
+  },
+  earningsHistory: [],
+  paymentHistory: [],
+};
+
 function formatDate(value?: string) {
   if (!value) return "—";
 
@@ -88,7 +127,7 @@ function formatAmount(value: number) {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 2,
-  }).format(value || 0);
+  }).format(Number(value) || 0);
 }
 
 function getErrorMessage(error: unknown) {
@@ -108,7 +147,7 @@ function statusStyle(status: string) {
     case "OUT_FOR_DELIVERY":
       return "bg-blue-100 text-blue-800";
     case "PACKED":
-      return "bg-orange-100 text-orange-800";
+      return "bg-orange-100 text-orange-700";
     case "CONFIRMED":
       return "bg-purple-100 text-purple-800";
     case "CANCELLED":
@@ -125,16 +164,27 @@ function displayStatus(status: string) {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+function displayPaymentMethod(method?: string) {
+  return (method || "OTHER")
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
 export default function Dashboard() {
   const { user, logout } = useAuth();
 
   const [stats, setStats] = useState<DashboardStats>(emptyStats);
   const [orders, setOrders] = useState<PartnerOrder[]>([]);
+  const [earnings, setEarnings] =
+    useState<EarningsResponse>(emptyEarnings);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [updatingOrder, setUpdatingOrder] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [earningsError, setEarningsError] = useState("");
 
   const loadDashboard = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -144,19 +194,54 @@ export default function Dashboard() {
     }
 
     setError("");
+    setEarningsError("");
 
     try {
-      const [dashboardResponse, ordersResponse] = await Promise.all([
-        api.get<DashboardStats>("/partner/dashboard"),
-        api.get<PartnerOrder[]>("/partner/orders"),
-      ]);
+      const [dashboardResponse, ordersResponse, earningsResponse] =
+        await Promise.allSettled([
+          api.get<DashboardStats>("/partner/dashboard"),
+          api.get<PartnerOrder[]>("/partner/orders"),
+          api.get<EarningsResponse>("/partner/earnings"),
+        ]);
 
-      setStats({
-        ...emptyStats,
-        ...dashboardResponse.data,
-      });
+      if (dashboardResponse.status === "fulfilled") {
+        setStats({
+          ...emptyStats,
+          ...dashboardResponse.value.data,
+        });
+      } else {
+        throw dashboardResponse.reason;
+      }
 
-      setOrders(Array.isArray(ordersResponse.data) ? ordersResponse.data : []);
+      if (ordersResponse.status === "fulfilled") {
+        setOrders(
+          Array.isArray(ordersResponse.value.data)
+            ? ordersResponse.value.data
+            : []
+        );
+      } else {
+        throw ordersResponse.reason;
+      }
+
+      if (earningsResponse.status === "fulfilled") {
+        const data = earningsResponse.value.data;
+
+        setEarnings({
+          summary: {
+            ...emptyEarnings.summary,
+            ...data.summary,
+          },
+          earningsHistory: Array.isArray(data.earningsHistory)
+            ? data.earningsHistory
+            : [],
+          paymentHistory: Array.isArray(data.paymentHistory)
+            ? data.paymentHistory
+            : [],
+        });
+      } else {
+        setEarningsError(getErrorMessage(earningsResponse.reason));
+        setEarnings(emptyEarnings);
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -188,7 +273,10 @@ export default function Dashboard() {
         { status: "DELIVERED" }
       );
 
-      setSuccess(`Order ${order.orderNumber} marked as delivered.`);
+      setSuccess(
+        `Order ${order.orderNumber} delivered successfully. Your earning has been recorded.`
+      );
+
       await loadDashboard(true);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -221,6 +309,37 @@ export default function Dashboard() {
       value: stats.completedDeliveries,
       icon: CheckCircle,
       color: "bg-green-50 text-green-700",
+    },
+  ];
+
+  const earningCards = [
+    {
+      label: "Total Earned",
+      value: earnings.summary.totalEarned,
+      description: "From completed deliveries",
+      icon: TrendingUp,
+      color: "bg-green-50 text-green-700",
+    },
+    {
+      label: "Total Paid",
+      value: earnings.summary.totalPaid,
+      description: "Payments received",
+      icon: CreditCard,
+      color: "bg-blue-50 text-blue-700",
+    },
+    {
+      label: "Pending Balance",
+      value: earnings.summary.pendingBalance,
+      description: "Awaiting payment",
+      icon: Wallet,
+      color: "bg-orange-50 text-orange-700",
+    },
+    {
+      label: "Rate Per Delivery",
+      value: earnings.summary.currentRate,
+      description: "Current earning rate",
+      icon: IndianRupee,
+      color: "bg-purple-50 text-purple-700",
     },
   ];
 
@@ -297,7 +416,7 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Statistics */}
+        {/* Delivery Statistics */}
         <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
           {statCards.map((card) => {
             const Icon = card.icon;
@@ -325,7 +444,7 @@ export default function Dashboard() {
           })}
         </div>
 
-                {/* Earnings Overview */}
+        {/* Earnings Overview */}
         <section className="mt-10">
           <div className="mb-5">
             <p className="text-sm font-bold tracking-wide text-green-700">
@@ -341,61 +460,237 @@ export default function Dashboard() {
             </p>
           </div>
 
+          {earningsError && (
+            <div className="mb-4 flex items-start gap-3 rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-800">
+              <AlertCircle size={18} className="mt-0.5 shrink-0" />
+              <p>
+                Earnings information could not be loaded: {earningsError}
+              </p>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-            {[
-              {
-                label: "Total Earned",
-                value: stats.earnings?.totalEarned ?? 0,
-                description: "From completed deliveries",
-                color: "bg-green-50 text-green-700",
-              },
-              {
-                label: "Total Paid",
-                value: stats.earnings?.totalPaid ?? 0,
-                description: "Payments received",
-                color: "bg-blue-50 text-blue-700",
-              },
-              {
-                label: "Pending Balance",
-                value: stats.earnings?.pendingBalance ?? 0,
-                description: "Awaiting payment",
-                color: "bg-orange-50 text-orange-700",
-              },
-              {
-                label: "Rate Per Delivery",
-                value: stats.earnings?.currentRate ?? 40,
-                description: "Current earning rate",
-                color: "bg-purple-50 text-purple-700",
-              },
-            ].map((card) => (
-              <div
-                key={card.label}
-                className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm"
-              >
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-medium text-gray-500">
-                    {card.label}
+            {earningCards.map((card) => {
+              const Icon = card.icon;
+
+              return (
+                <div
+                  key={card.label}
+                  className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-medium text-gray-500">
+                      {card.label}
+                    </p>
+
+                    <div className={`rounded-xl p-3 ${card.color}`}>
+                      <Icon size={21} />
+                    </div>
+                  </div>
+
+                  <p className="mt-5 text-2xl font-bold text-gray-900">
+                    {loading ? "—" : formatAmount(card.value)}
                   </p>
 
-                  <div className={`rounded-xl p-3 ${card.color}`}>
-                    <IndianRupee size={21} />
-                  </div>
+                  <p className="mt-2 text-xs text-gray-500">
+                    {card.description}
+                  </p>
                 </div>
-
-                <p className="mt-5 text-2xl font-bold text-gray-900">
-                  {loading ? "—" : formatAmount(card.value)}
-                </p>
-
-                <p className="mt-2 text-xs text-gray-500">
-                  {card.description}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
 
-        {/* Orders */}
-        <div className="mt-10">
+        {/* Delivery Earnings History */}
+        <section className="mt-10">
+          <div className="mb-5 flex items-center gap-3">
+            <div className="rounded-xl bg-green-100 p-3 text-green-800">
+              <History size={22} />
+            </div>
+
+            <div>
+              <h3 className="text-xl font-bold text-gray-900">
+                Delivery Earnings History
+              </h3>
+              <p className="mt-1 text-sm text-gray-500">
+                Earnings generated from your completed deliveries.
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+            {loading ? (
+              <div className="flex items-center justify-center py-12">
+                <LoaderCircle
+                  className="animate-spin text-green-700"
+                  size={26}
+                />
+                <span className="ml-3 text-sm text-gray-500">
+                  Loading earnings...
+                </span>
+              </div>
+            ) : earnings.earningsHistory.length === 0 ? (
+              <div className="px-5 py-12 text-center">
+                <Wallet
+                  size={38}
+                  className="mx-auto text-gray-300"
+                />
+                <h4 className="mt-3 font-semibold text-gray-800">
+                  No earnings yet
+                </h4>
+                <p className="mt-1 text-sm text-gray-500">
+                  Earnings will appear here after you complete deliveries.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                    <tr>
+                      <th className="px-5 py-4 font-semibold">
+                        Order
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        Date
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        Rate
+                      </th>
+                      <th className="px-5 py-4 text-right font-semibold">
+                        Earned
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-gray-100">
+                    {earnings.earningsHistory.map((record) => (
+                      <tr key={record.earningId}>
+                        <td className="px-5 py-4 font-semibold text-gray-900">
+                          {record.orderNumber || `Order #${record.orderId}`}
+                        </td>
+
+                        <td className="whitespace-nowrap px-5 py-4 text-gray-500">
+                          {formatDate(record.earnedAt)}
+                        </td>
+
+                        <td className="px-5 py-4 text-gray-600">
+                          {formatAmount(record.earningRate)}
+                        </td>
+
+                        <td className="whitespace-nowrap px-5 py-4 text-right font-bold text-green-700">
+                          +{formatAmount(record.earningAmount)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {!loading && earnings.earningsHistory.length > 0 && (
+              <div className="border-t bg-gray-50 px-5 py-3 text-xs text-gray-500">
+                {earnings.earningsHistory.length} earning record(s)
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Payment History */}
+        <section className="mt-10">
+          <div className="mb-5 flex items-center gap-3">
+            <div className="rounded-xl bg-blue-100 p-3 text-blue-800">
+              <CreditCard size={22} />
+            </div>
+
+            <div>
+              <h3 className="text-xl font-bold text-gray-900">
+                Payment History
+              </h3>
+              <p className="mt-1 text-sm text-gray-500">
+                Payments recorded by the administrator.
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+            {loading ? (
+              <div className="flex items-center justify-center py-12">
+                <LoaderCircle
+                  className="animate-spin text-green-700"
+                  size={26}
+                />
+                <span className="ml-3 text-sm text-gray-500">
+                  Loading payments...
+                </span>
+              </div>
+            ) : earnings.paymentHistory.length === 0 ? (
+              <div className="px-5 py-12 text-center">
+                <CreditCard
+                  size={38}
+                  className="mx-auto text-gray-300"
+                />
+                <h4 className="mt-3 font-semibold text-gray-800">
+                  No payments recorded
+                </h4>
+                <p className="mt-1 text-sm text-gray-500">
+                  Payments received from the administrator will appear here.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                    <tr>
+                      <th className="px-5 py-4 font-semibold">
+                        Payment Date
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        Method
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        Reference
+                      </th>
+                      <th className="px-5 py-4 text-right font-semibold">
+                        Amount
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-gray-100">
+                    {earnings.paymentHistory.map((payment) => (
+                      <tr key={payment.paymentId}>
+                        <td className="whitespace-nowrap px-5 py-4 text-gray-500">
+                          {formatDate(payment.paidAt)}
+                        </td>
+
+                        <td className="px-5 py-4 font-medium text-gray-800">
+                          {displayPaymentMethod(payment.paymentMethod)}
+                        </td>
+
+                        <td className="px-5 py-4 text-gray-500">
+                          {payment.referenceNumber || "—"}
+                        </td>
+
+                        <td className="whitespace-nowrap px-5 py-4 text-right font-bold text-blue-700">
+                          {formatAmount(payment.amount)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {!loading && earnings.paymentHistory.length > 0 && (
+              <div className="border-t bg-gray-50 px-5 py-3 text-xs text-gray-500">
+                {earnings.paymentHistory.length} payment record(s)
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Assigned Orders */}
+        <section className="mt-10">
           <div className="mb-5 flex items-center justify-between">
             <div>
               <h3 className="text-xl font-bold text-gray-900">
@@ -413,7 +708,10 @@ export default function Dashboard() {
 
           {loading ? (
             <div className="flex items-center justify-center rounded-2xl border bg-white py-16">
-              <LoaderCircle className="animate-spin text-green-700" size={30} />
+              <LoaderCircle
+                className="animate-spin text-green-700"
+                size={30}
+              />
               <span className="ml-3 text-sm text-gray-500">
                 Loading your deliveries...
               </span>
@@ -438,7 +736,7 @@ export default function Dashboard() {
                   key={order.orderId}
                   className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm"
                 >
-                  {/* Order header */}
+                  {/* Order Header */}
                   <div className="flex flex-col justify-between gap-3 border-b bg-gray-50/70 px-5 py-4 sm:flex-row sm:items-center">
                     <div>
                       <p className="text-xs font-medium text-gray-500">
@@ -467,7 +765,7 @@ export default function Dashboard() {
                   </div>
 
                   <div className="grid grid-cols-1 gap-6 p-5 lg:grid-cols-2">
-                    {/* Customer details */}
+                    {/* Customer Details */}
                     <div>
                       <h5 className="mb-3 text-sm font-bold text-gray-800">
                         Customer Details
@@ -491,7 +789,7 @@ export default function Dashboard() {
                       </p>
                     </div>
 
-                    {/* Payment */}
+                    {/* Payment Details */}
                     <div>
                       <h5 className="mb-3 text-sm font-bold text-gray-800">
                         Payment Details
@@ -518,7 +816,7 @@ export default function Dashboard() {
                     </div>
                   </div>
 
-                  {/* Order items */}
+                  {/* Order Items */}
                   <div className="border-t px-5 py-4">
                     <h5 className="mb-3 text-sm font-bold text-gray-800">
                       Order Items
@@ -567,7 +865,10 @@ export default function Dashboard() {
                         className="flex items-center justify-center gap-2 rounded-lg bg-green-800 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-green-900 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {updatingOrder === order.orderId ? (
-                          <LoaderCircle size={17} className="animate-spin" />
+                          <LoaderCircle
+                            size={17}
+                            className="animate-spin"
+                          />
                         ) : (
                           <CheckCircle size={17} />
                         )}
@@ -592,7 +893,7 @@ export default function Dashboard() {
               ))}
             </div>
           )}
-        </div>
+        </section>
 
         {/* Footer */}
         <footer className="py-8 text-center text-xs text-gray-400">

@@ -133,10 +133,21 @@ function formatAmount(value: number) {
 function getErrorMessage(error: unknown) {
   const axiosError = error as AxiosError<{ message?: string }>;
 
+  if (
+    axiosError.code === "ECONNABORTED" ||
+    axiosError.code === "ETIMEDOUT" ||
+    axiosError.message?.toLowerCase().includes("timeout")
+  ) {
+    return "The dashboard is taking longer than expected. Please try again.";
+  }
+
+  if (!axiosError.response) {
+    return "Unable to connect to the server. Please try again shortly.";
+  }
+
   return (
-    axiosError.response?.data?.message ||
-    axiosError.message ||
-    "Something went wrong. Please try again."
+    axiosError.response.data?.message ||
+    "Unable to load dashboard information. Please try again."
   );
 }
 

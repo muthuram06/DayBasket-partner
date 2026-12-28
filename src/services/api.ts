@@ -6,7 +6,9 @@ const api = axios.create({
     "Content-Type": "application/json",
     Accept: "application/json",
   },
-  timeout: 20000,
+
+  // Allow additional time for the Render backend to wake up.
+  timeout: 60000,
 });
 
 api.interceptors.request.use((config) => {

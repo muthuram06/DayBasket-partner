@@ -5,6 +5,8 @@ import ProtectedRoute from "./components/common/ProtectedRoute";
 
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
+import MyDeliveries from "./pages/MyDeliveries";
+import DeliveryDetails from "./pages/DeliveryDetails";
 
 function App() {
   return (
@@ -15,6 +17,11 @@ function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/deliveries" element={<MyDeliveries />} />
+            <Route
+              path="/deliveries/:orderId"
+              element={<DeliveryDetails />}
+            />
           </Route>
 
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

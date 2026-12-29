@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Bike,
   LogOut,
@@ -192,9 +193,7 @@ export default function Dashboard() {
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [updatingOrder, setUpdatingOrder] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
   const [earningsError, setEarningsError] = useState("");
 
   const loadDashboard = useCallback(async (isRefresh = false) => {
@@ -264,37 +263,6 @@ export default function Dashboard() {
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
-
-  const handleMarkDelivered = async (order: PartnerOrder) => {
-    if (order.status !== "OUT_FOR_DELIVERY") return;
-
-    const confirmed = window.confirm(
-      `Confirm that order ${order.orderNumber} has been delivered?`
-    );
-
-    if (!confirmed) return;
-
-    setUpdatingOrder(order.orderId);
-    setError("");
-    setSuccess("");
-
-    try {
-      await api.patch(
-        `/partner/orders/${order.orderId}/status`,
-        { status: "DELIVERED" }
-      );
-
-      setSuccess(
-        `Order ${order.orderNumber} delivered successfully. Your earning has been recorded.`
-      );
-
-      await loadDashboard(true);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setUpdatingOrder(null);
-    }
-  };
 
   const statCards = [
     {
@@ -399,17 +367,28 @@ export default function Dashboard() {
             </p>
           </div>
 
-          <button
-            onClick={() => void loadDashboard(true)}
-            disabled={refreshing || loading}
-            className="flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50 disabled:opacity-50"
-          >
-            <RefreshCw
-              size={16}
-              className={refreshing ? "animate-spin" : ""}
-            />
-            Refresh
-          </button>
+          {/* Navigation and Refresh */}
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              to="/deliveries"
+              className="flex items-center justify-center gap-2 rounded-lg bg-green-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-green-900"
+            >
+              <Truck size={17} />
+              My Deliveries
+            </Link>
+
+            <button
+              onClick={() => void loadDashboard(true)}
+              disabled={refreshing || loading}
+              className="flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50 disabled:opacity-50"
+            >
+              <RefreshCw
+                size={16}
+                className={refreshing ? "animate-spin" : ""}
+              />
+              Refresh
+            </button>
+          </div>
         </div>
 
         {/* Messages */}
@@ -417,13 +396,6 @@ export default function Dashboard() {
           <div className="mt-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             <AlertCircle size={19} className="mt-0.5 shrink-0" />
             <p>{error}</p>
-          </div>
-        )}
-
-        {success && (
-          <div className="mt-6 flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
-            <CheckCircle size={19} className="mt-0.5 shrink-0" />
-            <p>{success}</p>
           </div>
         )}
 
@@ -558,15 +530,9 @@ export default function Dashboard() {
                 <table className="w-full text-left text-sm">
                   <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                     <tr>
-                      <th className="px-5 py-4 font-semibold">
-                        Order
-                      </th>
-                      <th className="px-5 py-4 font-semibold">
-                        Date
-                      </th>
-                      <th className="px-5 py-4 font-semibold">
-                        Rate
-                      </th>
+                      <th className="px-5 py-4 font-semibold">Order</th>
+                      <th className="px-5 py-4 font-semibold">Date</th>
+                      <th className="px-5 py-4 font-semibold">Rate</th>
                       <th className="px-5 py-4 text-right font-semibold">
                         Earned
                       </th>
@@ -655,12 +621,8 @@ export default function Dashboard() {
                       <th className="px-5 py-4 font-semibold">
                         Payment Date
                       </th>
-                      <th className="px-5 py-4 font-semibold">
-                        Method
-                      </th>
-                      <th className="px-5 py-4 font-semibold">
-                        Reference
-                      </th>
+                      <th className="px-5 py-4 font-semibold">Method</th>
+                      <th className="px-5 py-4 font-semibold">Reference</th>
                       <th className="px-5 py-4 text-right font-semibold">
                         Amount
                       </th>
@@ -870,21 +832,13 @@ export default function Dashboard() {
                     </p>
 
                     {order.status === "OUT_FOR_DELIVERY" && (
-                      <button
-                        onClick={() => void handleMarkDelivered(order)}
-                        disabled={updatingOrder === order.orderId}
-                        className="flex items-center justify-center gap-2 rounded-lg bg-green-800 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-green-900 disabled:cursor-not-allowed disabled:opacity-60"
+                      <Link
+                        to={`/deliveries/${order.orderId}`}
+                        className="flex items-center justify-center gap-2 rounded-lg bg-green-800 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-green-900"
                       >
-                        {updatingOrder === order.orderId ? (
-                          <LoaderCircle
-                            size={17}
-                            className="animate-spin"
-                          />
-                        ) : (
-                          <CheckCircle size={17} />
-                        )}
-                        Mark as Delivered
-                      </button>
+                        <MapPin size={17} />
+                        Manage Delivery
+                      </Link>
                     )}
 
                     {order.status === "PACKED" && (

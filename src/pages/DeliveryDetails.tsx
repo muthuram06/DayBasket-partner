@@ -114,6 +114,7 @@ export default function DeliveryDetails() {
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
   const [processing, setProcessing] = useState<
     "pickup" | "delivery" | null
   >(null);
@@ -306,6 +307,15 @@ export default function DeliveryDetails() {
         }
       : null;
 
+  const customerDestination =
+    order.deliveryLatitude != null &&
+    order.deliveryLongitude != null
+      ? {
+          latitude: order.deliveryLatitude,
+          longitude: order.deliveryLongitude,
+        }
+      : null;
+
   return (
     <main className="min-h-screen bg-[#f5f8f5]">
       {/* Header */}
@@ -367,6 +377,7 @@ export default function DeliveryDetails() {
               <p className="text-xs font-medium text-gray-500">
                 ORDER NUMBER
               </p>
+
               <h2 className="mt-1 text-lg font-bold text-gray-900">
                 {orderNumber}
               </h2>
@@ -445,6 +456,7 @@ export default function DeliveryDetails() {
                       <p className="font-medium text-gray-800">
                         {item.productName}
                       </p>
+
                       <p className="text-xs text-gray-500">
                         {item.quantity} {item.unit || "units"} × ₹
                         {Number(item.unitPrice || 0).toFixed(2)}
@@ -508,9 +520,11 @@ export default function DeliveryDetails() {
               <div className="mt-4 rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
                 <p>Latitude: {location.pickupLatitude}</p>
                 <p>Longitude: {location.pickupLongitude}</p>
+
                 <p className="mt-1 text-xs text-gray-500">
                   Recorded: {formatDate(location.pickupRecordedAt)}
                 </p>
+
                 <p className="text-xs text-gray-500">
                   Accuracy: {location.pickupAccuracyMeters} metres
                 </p>
@@ -574,9 +588,11 @@ export default function DeliveryDetails() {
               <div className="mt-4 rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
                 <p>Latitude: {location.deliveryLatitude}</p>
                 <p>Longitude: {location.deliveryLongitude}</p>
+
                 <p className="mt-1 text-xs text-gray-500">
                   Recorded: {formatDate(location.deliveryRecordedAt)}
                 </p>
+
                 <p className="text-xs text-gray-500">
                   Accuracy: {location.deliveryAccuracyMeters} metres
                 </p>
@@ -616,37 +632,23 @@ export default function DeliveryDetails() {
           <div className="mt-5">
             <h3 className="mb-3 flex items-center gap-2 font-bold text-gray-900">
               <MapPin size={19} className="text-green-700" />
-              Pickup and Delivery Map
+              Pickup, Customer Destination and Delivery Map
             </h3>
 
             <DeliveryMap
               pickup={pickupPoint}
               delivery={deliveryPoint}
+              customerDestination={customerDestination}
             />
+
+            {!customerDestination && (
+              <p className="mt-2 text-sm text-amber-700">
+                Customer GPS destination is unavailable for this order.
+                Please refer to the delivery address above.
+              </p>
+            )}
           </div>
 
-          {/* Distance */}
-          {location?.distanceKm != null && (
-            <div className="mt-4 flex items-center gap-3 rounded-xl bg-green-50 p-4">
-              <Route size={23} className="text-green-700" />
-
-              <div>
-                <p className="text-xs font-medium text-green-700">
-                  Calculated straight-line distance
-                </p>
-                <p className="text-xl font-bold text-green-900">
-                  {Number(location.distanceKm).toFixed(2)} km
-                </p>
-              </div>
-            </div>
-          )}
-
-          <p className="mt-4 text-xs text-gray-500">
-            GPS capture requires browser location permission. Distance is
-            calculated using the Haversine formula (straight-line distance),
-            not actual road distance.
-          </p>
-        </section>
 
         {/* Refresh */}
         <div className="flex justify-end">
@@ -663,30 +665,37 @@ export default function DeliveryDetails() {
           </button>
         </div>
 
-        {/* Completion */}
-        {deliveryCompleted && (
-          <div className="rounded-xl border border-green-200 bg-green-50 p-5 text-center">
-            <CheckCircle2
-              size={36}
-              className="mx-auto text-green-700"
-            />
 
-            <h3 className="mt-2 font-bold text-green-900">
-              Delivery Completed Successfully
-            </h3>
+          {/* Distance */}
+          {location?.distanceKm != null && (
+            <div className="mt-4 flex items-center gap-3 rounded-xl bg-green-50 p-4">
+              <Route size={23} className="text-green-700" />
 
-            <p className="mt-1 text-sm text-green-700">
-              The delivery completion request was accepted by the backend.
-            </p>
+              <div>
+                <p className="text-xs font-medium text-green-700">
+                  Calculated straight-line distance
+                </p>
 
-            <Link
-              to="/dashboard"
-              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-green-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-900"
-            >
-              Back to Dashboard
-            </Link>
-          </div>
-        )}
+                <p className="text-xl font-bold text-green-900">
+                  {Number(location.distanceKm).toFixed(2)} km
+                </p>
+              </div>
+            </div>
+          )}
+
+          <p className="mt-4 text-xs text-gray-500">
+            GPS capture requires browser location permission. Distance is
+            calculated using the Haversine formula (straight-line distance),
+            not actual road distance.
+          </p>
+
+          <Link
+            to="/dashboard"
+            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-green-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-900"
+          >
+            Back to Dashboard
+          </Link>
+        </section>
       </section>
     </main>
   );

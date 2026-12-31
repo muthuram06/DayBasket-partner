@@ -7,6 +7,7 @@ import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import MyDeliveries from "./pages/MyDeliveries";
 import DeliveryDetails from "./pages/DeliveryDetails";
+import Earnings from "./pages/Earnings";
 
 function App() {
   return (
@@ -22,6 +23,7 @@ function App() {
               path="/deliveries/:orderId"
               element={<DeliveryDetails />}
             />
+            <Route path="/earnings" element={<Earnings />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
